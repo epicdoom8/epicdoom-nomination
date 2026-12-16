@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111111">
+<title>EPICDOOM NOMINATION</title>
+<style>
+:root{color-scheme:dark;--bg:#101010;--panel:#191919;--line:#393939;--text:#f2f2f2;--muted:#aaa;--accent:#d8d8d8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{border-bottom:1px solid var(--line);padding:38px 18px 30px;text-align:center;background:linear-gradient(180deg,#1b1b1b,#101010)}
+.kicker{font-size:12px;letter-spacing:.28em;color:#aaa;font-weight:700}
+h1{font-size:clamp(28px,7vw,48px);line-height:1.08;letter-spacing:.05em;margin:12px 0}
+.subtitle{margin:0;color:#c5c5c5;font-size:18px}
+main{width:min(900px,calc(100% - 28px));margin:28px auto 60px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:18px 0}
+h2{font-size:20px;margin:0 0 14px}
+.timer{text-align:center}
+#countdown{font-size:clamp(24px,6vw,36px);font-weight:750;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.small{color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.nominee{border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;align-items:center;gap:12px;background:#141414}
+.nominee input{width:18px;height:18px;accent-color:#eee;flex:none}
+.nominee label{font-weight:650;cursor:pointer;flex:1}
+button{border:1px solid #eee;background:#eee;color:#111;font-weight:750;border-radius:9px;padding:12px 18px;font-size:15px;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:18px}
+#status{color:#d5d5d5;min-height:24px}
+.results-row{margin:12px 0}
+.results-head{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.bar{height:8px;background:#333;border-radius:99px;overflow:hidden;margin-top:6px}
+.bar span{display:block;height:100%;background:#ddd;width:0}
+footer{text-align:center;color:#888;padding:0 16px 35px;font-size:12px}
+.notice{border-left:3px solid #888;padding:10px 13px;background:#141414;color:#bbb;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div class="kicker">EPICDOOM PRESENTS</div>
+  <h1>EPICDOOM NOMINATION</h1>
+  <p class="subtitle">Лучший шортсмейкер месяца</p>
+</header>
+<main>
+  <section class="panel timer">
+    <h2>До окончания голосования</h2>
+    <div id="countdown">Загрузка таймера…</div>
+    <div class="small">Голосование завершится 30 декабря 2026 года в 23:59 по времени твоего устройства.</div>
+  </section>
+
+  <section class="panel">
+    <h2>Выбери номинанта</h2>
+    <p class="small">Можно выбрать только одного участника. После отправки изменить голос в этом браузере нельзя.</p>
+    <form id="voteForm">
+      <div class="grid" id="nominees"></div>
+      <div class="actions">
+        <button id="voteButton" type="submit">Проголосовать</button>
+        <span id="status" role="status" aria-live="polite"></span>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Результаты этого браузера</h2>
+    <p class="small">Здесь отображаются только голоса, сохранённые в этом браузере.</p>
+    <div id="results"></div>
+  </section>
+
+  <p class="notice">Демонстрационная версия: голоса сохраняются только на этом устройстве и не объединяются с голосами других посетителей. Для настоящего публичного голосования понадобится серверная база данных и проверка пользователей.</p>
+</main>
+<footer>EPICDOOM NOMINATION · 2026</footer>
+<script>
+const names = ["York cat","инженер","сковородкин","Mibit","pinks_lab","sanky","kruk","хай марс","JX2DX2","INFAILS THE FOX"];
+const cutoff = new Date(2026, 11, 30, 23, 59, 59, 999);
+const storageKey = "epicdoom_nomination_demo_v1";
+const countsKey = "epicdoom_nomination_demo_counts_v1";
+const $ = id => document.getElementById(id);
+let counts;
+try { counts = JSON.parse(localStorage.getItem(countsKey) || "{}"); } catch { counts = {}; }
+names.forEach(n => { if (!Number.isFinite(counts[n])) counts[n] = 0; });
+const savedVote = localStorage.getItem(storageKey);
+function closed(){ return Date.now() > cutoff.getTime(); }
+function updateTimer(){
+  const diff = cutoff.getTime() - Date.now();
+  if(diff <= 0){ $("countdown").textContent = "Голосование завершено"; $("voteButton").disabled = true; $("status").textContent = "Приём голосов закрыт."; return; }
+  const days=Math.floor(diff/86400000), hours=Math.floor(diff%86400000/3600000), mins=Math.floor(diff%3600000/60000), secs=Math.floor(diff%60000/1000);
+  $("countdown").textContent = `${days} дн. ${String(hours).padStart(2,"0")}:${String(mins).padStart(2,"0")}:${String(secs).padStart(2,"0")}`;
+}
+function render(){
+  const total=names.reduce((s,n)=>s+counts[n],0);
+  $("results").innerHTML=names.map(n=>{
+    const v=counts[n], pct=total?Math.round(v/total*100):0;
+    return `<div class="results-row"><div class="results-head"><strong>${n}</strong><span>${v} голос(ов) · ${pct}%</span></div><div class="bar"><span style="width:${pct}%"></span></div></div>`;
+  }).join("");
+}
+$("nominees").innerHTML=names.map((n,i)=>`<div class="nominee"><input type="radio" name="nominee" id="n${i}" value="${n}" ${savedVote===n?"checked":""} ${savedVote||closed()?"disabled":""}><label for="n${i}">${n}</label></div>`).join("");
+if(savedVote){$("status").textContent="В этом браузере уже сохранён голос: "+savedVote+"."; $("voteButton").disabled=true;}
+if(closed()){$("voteButton").disabled=true;$("status").textContent="Голосование завершено.";}
+$("voteForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(closed()){$("status").textContent="Голосование завершено."; $("voteButton").disabled=true;return;}
+  if(localStorage.getItem(storageKey)){$("status").textContent="Голос уже сохранён в этом браузере.";return;}
+  const chosen=document.querySelector('input[name="nominee"]:checked');
+  if(!chosen){$("status").textContent="Сначала выбери номинанта.";return;}
+  counts[chosen.value]++;
+  localStorage.setItem(countsKey,JSON.stringify(counts));
+  localStorage.setItem(storageKey,chosen.value);
+  document.querySelectorAll('input[name="nominee"]').forEach(x=>x.disabled=true);
+  $("voteButton").disabled=true;
+  $("status").textContent="Голос сохранён в этом браузере. Спасибо!";
+  render();
+});
+updateTimer();setInterval(updateTimer,1000);render();
+</script>
+</body>
+</html>
